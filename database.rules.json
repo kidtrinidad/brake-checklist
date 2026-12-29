@@ -1,0 +1,16 @@
+{
+  "rules": {
+    "jobs": {
+      "$room": {
+        ".read": "$room.length === 24",
+        ".write": "$room.length === 24",
+        "$item": {
+          ".validate": "newData.hasChildren(['by','at']) && newData.child('by').isString() && newData.child('by').val().length <= 40 && newData.child('at').isNumber()",
+          "by": { ".validate": true },
+          "at": { ".validate": true },
+          "$other": { ".validate": false }
+        }
+      }
+    }
+  }
+}

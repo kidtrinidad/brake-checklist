@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Audi A4 Brake Pad Checklist</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.4 system-ui,sans-serif;background:#f3f4f6;color:#111}
+header{position:sticky;top:0;background:#111;color:#fff;padding:10px 14px;z-index:2}
+h1{font-size:17px;margin:0 0 6px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#status{font-size:12px;padding:2px 8px;border-radius:10px;background:#92400e}
+#status.live{background:#166534}
+input#name{flex:1;min-width:120px;padding:8px;border-radius:6px;border:0;font-size:16px}
+button{padding:8px 12px;border:0;border-radius:6px;background:#374151;color:#fff;font-size:14px}
+button.on{background:#dc2626}
+main{max-width:700px;margin:auto;padding:12px}
+.warn{background:#fef3c7;border-left:4px solid #d97706;padding:10px;border-radius:4px;margin-bottom:12px}
+h2{font-size:15px;margin:18px 0 6px}
+label{display:flex;gap:12px;background:#fff;padding:12px;border-radius:8px;margin-bottom:6px}
+label input{width:24px;height:24px;flex:none}
+label.done .t{text-decoration:line-through;color:#6b7280}
+.who{display:block;font-size:12px;color:#166534}
+footer{text-align:center;font-size:11px;color:#9ca3af;padding:20px}
+</style>
+</head>
+<body>
+<header>
+  <h1>2018 Audi A4 Brake Pads <span id="status">This device only</span></h1>
+  <div class="row">
+    <input id="name" list="names" placeholder="Your name" autocomplete="off" maxlength="40"><datalist id="names"></datalist>
+    <span id="count"></span>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button data-tab="front">Front</button><button data-tab="rear">Rear</button>
+    <button id="share">Copy job link</button><button id="reset">Reset tab</button>
+  </div>
+</header>
+<main>
+  <div class="warn" id="warn"></div>
+  <div id="list"></div>
+</main>
+<footer>Designed &amp; developed by Ravi Ramsundar · Rev 1.0 · 2026-12-29</footer>
+
+<script type="module">
+/* ===== Firebase config (public by design; database rules control access) ===== */
+const firebaseConfig = {apiKey:"AIzaSyAjzTKTTkjhcxdoScmGVKw8ByAwmmy4DNI",authDomain:"brake-checklist.firebaseapp.com",databaseURL:"https://brake-checklist-default-rtdb.firebaseio.com",projectId:"brake-checklist",storageBucket:"brake-checklist.firebasestorage.app",messagingSenderId:"913770974977",appId:"1:913770974977:web:476cd995ff7533f8a21500"};
+/* Format:
+const firebaseConfig = { apiKey:"...", authDomain:"...", databaseURL:"https://YOURPROJECT-default-rtdb.firebaseio.com", projectId:"...", appId:"..." };
+*/
+
+const DATA = {
+ front:{warn:"Never let the caliper hang by the hose. Keep grease off pads and rotors. Verify torque values against the video or a service manual.",
+  groups:[["Tools & parts",["17mm and 21mm sockets","M10 triple-square bit","Breaker bar and torque wrench (150+ ft-lbs)","Jack and stands","Pry bar, 90° pick, hammer","Piston spreader and caliper hanger","Suction pump, wire brush, brake cleaner, brake grease","New pads, clips, wear sensor","New 21mm caliper bolts, if the parts counter says they're required"]],
+  ["Steps",["Check brake fluid; remove some if high","Loosen wheel bolts, lift onto stands, remove wheel","Turn steering for access; pry outer pad slightly from rotor","Pop grommets, remove two M10 bolts, unplug wear sensor (driver side)","Remove anti-rattle clip","Remove two 21mm caliper bolts and hang the caliper","Remove sensor, spread pistons, remove pads and sliding clips","Clean caliper (no compressed air)","Fit new clips, grease contact points, install pads and sensor (check arrows)","Refit caliper: 148 ft-lbs","Refit harness bracket (15 ft-lbs), grommets, sensor plug","Refit anti-rattle clip, tabs down, until it clicks","Refit wheel, lower car, torque 103 ft-lbs","PUMP PEDAL until firm before moving","Bed in pads per pad maker"]]]},
+ rear:{warn:"Put the parking brake in SERVICE MODE with the scan tool BEFORE touching the rear calipers. Chock the front wheels. Verify torque values against the video or a service manual.",
+  groups:[["Tools & parts",["17mm wheel socket, 13mm socket, 17mm open-end wrench","Torque wrench, jack, stands, wheel chocks","MR16 scan tool (coverage checked)","Pry bar, 90° pick, trim tool","Piston spreader, suction pump","Wire brush, brake cleaner, brake grease","New pads, clips, wear sensor, slide pin bolts"]],
+  ["Steps",["Chock front wheels, car in Park","Check brake fluid; remove some if high","Ignition on: enter SERVICE MODE with scan tool, then ignition off","Loosen wheel bolts, lift onto stands, remove wheel","Pry caliper slightly for clearance","Unplug wear sensor (passenger side) and motor plug if needed","Hold slide pins (17mm), remove two 13mm bolts","Lift off caliper and support it","Push piston in (no heavy force; if stiff, check service mode)","Remove pads and clips, clean carrier","Fit new clips, grease contact points, install pads","Fit caliper with new bolts: 26 ft-lbs","Reconnect sensor and motor plugs","Refit wheel, lower car, torque 103 ft-lbs","END SERVICE MODE with scan tool","Pump pedal until firm, test parking brake, recheck fluid, bed in pads"]]]}
+};
+
+const $ = s => document.querySelector(s);
+const store = {get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+
+let room = location.hash.slice(1);
+if(!/^[a-z0-9]{24}$/.test(room)){
+  room = store.get("room","");
+  if(!/^[a-z0-9]{24}$/.test(room)) room = [...crypto.getRandomValues(new Uint8Array(24))].map(b=>"abcdefghijklmnopqrstuvwxyz0123456789"[b%36]).join("");
+  history.replaceState(null,"","#"+room);
+}
+store.set("room",room);
+addEventListener("hashchange",()=>location.reload());
+
+let tab = "front";
+let checks = store.get("checks:"+room,{});
+let save = (id,val) => { val ? checks[id]=val : delete checks[id]; store.set("checks:"+room,checks); render(); };
+
+function render(){
+  const d = DATA[tab]; let total=0, done=0;
+  $("#warn").textContent = d.warn;
+  $("#list").replaceChildren();
+  d.groups.forEach(([title,items],g)=>{
+    const h=document.createElement("h2"); h.textContent=title; $("#list").append(h);
+    items.forEach((text,i)=>{
+      const id=`${tab}-${g}-${i}`, c=checks[id];
+      const label=document.createElement("label"), box=document.createElement("input"), body=document.createElement("div"), t=document.createElement("span");
+      box.type="checkbox"; box.checked=!!c; t.className="t"; t.textContent=(g===1?`${i+1}. `:"")+text; body.append(t);
+      total++;
+      if(c){ done++; label.className="done";
+        const w=document.createElement("span"); w.className="who";
+        w.textContent=`✓ ${c.by} · ${new Date(c.at).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}`; body.append(w); }
+      box.onchange=()=>{
+        const by=$("#name").value.trim();
+        if(box.checked && !by){ box.checked=false; alert("Enter your name first."); $("#name").focus(); return; }
+        if(box.checked){ remember(by); save(id,{by,at:Date.now()}); } else save(id,null);
+      };
+      label.append(box,body); $("#list").append(label);
+    });
+  });
+  $("#count").textContent=`${done}/${total}`;
+  document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("on",b.dataset.tab===tab));
+}
+
+function fillNames(){ $("#names").replaceChildren(...store.get("names",[]).map(n=>new Option(n,n))); }
+function remember(n){ store.set("names",[n,...store.get("names",[]).filter(x=>x!==n)].slice(0,5)); fillNames(); }
+
+document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
+$("#share").onclick=async()=>{ try{await navigator.clipboard.writeText(location.href);alert("Link copied.")}catch{prompt("Copy this link:",location.href)} };
+let resetTab = () => Object.keys(checks).filter(k=>k.startsWith(tab)).forEach(k=>save(k,null));
+$("#reset").onclick=()=>{ if(confirm(`Clear all ${tab} checkmarks for everyone on this job?`)) resetTab(); };
+fillNames(); render();
+
+if(firebaseConfig){
+  const status=$("#status"); status.textContent="Connecting…";
+  try{
+    const v="https://www.gstatic.com/firebasejs/10.12.2/";
+    const {initializeApp}=await import(v+"firebase-app.js");
+    const {getDatabase,ref,onValue,set}=await import(v+"firebase-database.js");
+    const db=getDatabase(initializeApp(firebaseConfig)), path=`jobs/${room}`;
+    const fail=()=>{status.textContent="Sync error: check rules";status.className=""};
+    save=(id,val)=>{ set(ref(db,`${path}/${id}`),val).catch(fail); };
+    onValue(ref(db,path),s=>{checks=s.val()||{};store.set("checks:"+room,checks);render()},fail);
+    onValue(ref(db,".info/connected"),s=>{status.textContent=s.val()?"● Live":"Offline";status.className=s.val()?"live":""});
+  }catch{ status.textContent="Sync unavailable"; }
+}
+</script>
+</body>
+</html>
