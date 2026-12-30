@@ -125,6 +125,36 @@ body.home header,body.home main,body.home .bar,body.home .tree,body.home .jobs{d
 #mold{margin-top:6px}
 #mstate{font-size:12px;color:#bbb;min-height:1em}
 #mclose{width:100%;padding:12px;background:#ff6a13;color:#111;font-weight:700}
+#report{position:fixed;inset:0;z-index:7;overflow:auto;background:#fff;color:#111;font-family:system-ui,sans-serif}
+#report[hidden]{display:none}
+.rtools{position:sticky;top:0;display:flex;gap:8px;background:#18191a;padding:calc(10px + env(safe-area-inset-top)) 12px 10px}
+.rtools button{flex:1;padding:12px;font-weight:700}
+#rprint{background:#ff6a13;color:#111}
+#rpage{width:100%;max-width:760px;margin:auto;border-collapse:collapse;background:#fff}
+#rpage>*>tr>td{border:0;background:#fff;padding:0 14px}
+#report h1{font-size:19px;margin:14px 0 4px}
+#report h2{font-size:16px;color:#111;border-bottom:3px solid #ff6a13;letter-spacing:0;margin:18px 0 6px;padding-bottom:3px;break-after:avoid}
+#report h3{font-size:13px;margin:10px 0 2px;break-after:avoid}
+#report p{margin:2px 0}
+.rstep{border-bottom:1px solid #ddd;padding:5px 0;font-size:13px;break-inside:avoid}
+.rstep small{display:block;color:#166534}
+.rstep.open small{color:#b91c1c;font-weight:700}
+.rnote{margin-top:4px;padding:6px 8px;background:#f3f4f6;white-space:pre-wrap;overflow-wrap:anywhere}
+.rpics{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.rpics img{width:calc(50% - 3px);max-height:300px;object-fit:contain;background:#f3f4f6;break-inside:avoid}
+.rfoot{font-size:10px;color:#555;text-align:center;padding:8px 0}
+@media print{
+ @page{margin:12mm}
+ body{background:#fff!important;padding:0!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ body.reporting>*:not(#report){display:none!important}
+ #report{position:static;overflow:visible}
+ .rtools{display:none}
+}
+#homelogo{display:block;width:100%;max-width:520px;height:auto;margin:0 auto 10px;background:#000;border-radius:6px}
+.rhead{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;margin-top:14px}
+.rhead>div{min-width:0}
+#report .rhead h1{margin-top:0}
+.rhead img{width:42%;max-width:260px;height:auto;flex:none;background:#000;border-radius:6px}
 </style>
 </head>
 <body>
@@ -138,15 +168,16 @@ body.home header,body.home main,body.home .bar,body.home .tree,body.home .jobs{d
   </div>
   <div class="row" style="margin-top:8px">
     <button data-tab="front">Front</button><button data-tab="rear">Rear</button>
-    <button id="warnbtn">⚠ Warnings</button><button id="share">Copy job link</button><button id="reset">Reset tab</button>
+    <button id="repbtn">📄 Report</button><button id="warnbtn">⚠ Warnings</button><button id="share">Copy job link</button><button id="reset">Reset tab</button>
   </div>
 </header>
-<section id="home" hidden><h1>2018 Audi A4 Brake Jobs</h1><button id="homenew">+ New job</button><p id="empty">No jobs yet. Start one.</p><div id="cards"></div></section>
+<section id="home" hidden><img id="homelogo" src="logo.jpg" alt="Ramsundar Sons Garage" width="900" height="600"><h1>2018 Audi A4 Brake Jobs</h1><button id="homenew">+ New job</button><p id="empty">No jobs yet. Start one.</p><div id="cards"></div></section>
 <main>
   <div id="info"></div>
   <div id="list"></div>
 </main>
-<footer>Designed &amp; developed by Ravi Ramsundar · Rev 3.0 · 2026-12-30</footer>
+<footer>Designed &amp; developed by Ravi Ramsundar · Rev 3.1 · 2026-12-30</footer>
+<div id="report" role="dialog" aria-modal="true" aria-label="Job report" hidden><div class="rtools"><button id="rprint" type="button">Save as PDF / Print</button><button id="rclose" type="button">Close</button></div><table id="rpage"><tbody><tr><td id="rbody"></td></tr></tbody><tfoot><tr><td><div class="rfoot">Designed &amp; developed by Ravi Ramsundar · Rev 3.1 · 2026-12-30</div></td></tr></tfoot></table></div>
 <nav class="tree" id="tree" aria-label="Sections"></nav>
 <div class="bar" id="bar"></div>
 <div id="shade" hidden></div>
@@ -277,7 +308,7 @@ function write(path,val){
   if(!keep() && !send){ put(media,path,before); delete pending[path]; alert("This device is out of photo space. Remove a photo and try again."); return; }
   upload(path); saved(); marks();
 }
-function remoteMedia(data){ media=data||{}; Object.entries(pending).forEach(([k,v])=>{ put(media,k,v); upload(k); }); keep(); marks(); if(open_) drawMedia(); }
+function remoteMedia(data){ media=data||{}; Object.entries(pending).forEach(([k,v])=>{ put(media,k,v); upload(k); }); keep(); marks(); if(open_) drawMedia(); if(!$("#report").hidden) drawReport(); }
 const mediaCount=id=>[Object.keys(media[id]?.photos||{}).length, !!media[id]?.note];
 function marks(){ document.querySelectorAll(".media").forEach(b=>{ const [n,note]=mediaCount(b.dataset.id); b.textContent=n||note?`📷 ${n}${note?" · 📝 note":""}`:"📷 Photo / note"; b.classList.toggle("has",!!(n||note)); }); }
 function saved(){ if(!open_) return; const waiting=Object.keys(pending).some(k=>k.startsWith(open_+"/")); $("#mstate").textContent=waiting?"Saved on this device only (not synced yet)":mediaCount(open_).some(Boolean)?"Saved and synced":""; }
@@ -313,6 +344,42 @@ $("#mold").onchange=()=>{ const v=$("#mold").value; if(!v) return; const cur=$("
 function closeMedia(){ saveNote(); $("#media").hidden=true; open_=null; }
 $("#mclose").onclick=()=>{ closeMedia(); if(history.state?.v) history.back(); };
 
+// Job report: every step with its check time, notes and photos. "Save as PDF" uses the print dialog.
+const when=at=>new Date(at).toLocaleString([], {month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
+function drawReport(){
+  const out=$("#rbody"), m=checks._meta; out.replaceChildren();
+  const head=el("div"), info=el("div"), logo=el("img"); head.className="rhead"; logo.src="logo.jpg"; logo.alt="Ramsundar Sons Garage";
+  info.append(el("h1","Brake pad service report"),el("p","2018 Audi A4 quattro Premium 2.0T"),el("p",`Job: ${m?.by||DEFAULT}`));
+  if(m?.at) info.append(el("p",`Started: ${when(m.at)}`));
+  info.append(el("p",`Report made: ${when(Date.now())}`));
+  const [[fd,fn],[rd,rn]]=counted(checks);
+  info.append(el("p",`Steps checked: Front ${fd}/${fn} · Rear ${rd}/${rn}`));
+  head.append(info,logo); out.append(head);
+  for(const t of ["front","rear"]){
+    const d=DATA[t]; out.append(el("h2",t==="front"?"Front brakes":"Rear brakes"));
+    out.append(el("p",d.specs.slice(0,2).map(([k,v])=>`${k}: ${v}`).join(" | ")));
+    d.groups.forEach(([title,items],g)=>{
+      if(!g) return;
+      out.append(el("h3",title));
+      items.forEach((text,i)=>{
+        const id=`${t}-r2-${g}-${i}`, done=checks[id], row=el("div"), x=media[id]||{};
+        row.className="rstep"+(done?"":" open");
+        row.append(el("span",`${i+1}. ${text}`),el("small",done?`✓ Done ${when(done.at)}`:"Open (not checked)"));
+        if(x.note){ const n=el("div",x.note); n.className="rnote"; row.append(n); }
+        const pics=Object.values(x.photos||{}).filter(u=>u.startsWith("data:image/"));
+        if(pics.length){ const p=el("div"); p.className="rpics"; pics.forEach(u=>{const img=el("img"); img.src=u; img.alt=`Photo for step ${i+1}`; p.append(img);}); row.append(p); }
+        out.append(row);
+      });
+    });
+  }
+}
+let title_=document.title;
+function openReport(){ drawReport(); $("#report").hidden=false; $("#report").scrollTop=0; document.body.classList.add("reporting"); title_=document.title; document.title=`Brake report - ${checks._meta?.by||DEFAULT}`; history.pushState({v:1},""); }
+function closeReport(){ $("#report").hidden=true; document.body.classList.remove("reporting"); document.title=title_; }
+$("#repbtn").onclick=openReport;
+$("#rprint").onclick=()=>print();
+$("#rclose").onclick=()=>{ closeReport(); if(history.state?.v) history.back(); };
+
 function openVideo(t,sec){
   const v=VIDEO[t], f=document.createElement("iframe");
   f.id="vframe"; f.title="Brake job video (FCP Euro)"; f.allow="autoplay; encrypted-media; picture-in-picture; fullscreen"; f.allowFullscreen=true; f.referrerPolicy="strict-origin-when-cross-origin";
@@ -334,6 +401,7 @@ function leaveTo(hash){ leaving=true; if(hash) location.hash=hash; else location
 addEventListener("popstate",e=>{
   if(!$("#vid").hidden){ closeVideo(); return; }
   if(!$("#media").hidden){ closeMedia(); return; }
+  if(!$("#report").hidden){ closeReport(); return; }
   if(home){ if(valid(idFromHash())) location.reload(); return; }
   if(e.state || idFromHash()!==room || leaving) return;   // other hash changes reload via "hashchange"
   if(sure()) leaveTo(); else history.forward();
