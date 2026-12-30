@@ -22,6 +22,12 @@ label{display:flex;gap:12px;background:#fff;padding:12px;border-radius:8px;margi
 label input{width:24px;height:24px;flex:none}
 label.done .t{text-decoration:line-through;color:#6b7280}
 .who{display:block;font-size:12px;color:#166534}
+.warn ul{margin:6px 0 0;padding-left:18px}
+table{width:100%;border-collapse:collapse;background:#fff}
+th,td{border:1px solid #d1d5db;padding:6px;text-align:left;vertical-align:top;font-size:14px}
+.links{display:flex;flex-wrap:wrap;gap:8px}
+.links a{background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:8px 10px}
+#info p{font-size:12px;color:#6b7280}
 footer{text-align:center;font-size:11px;color:#9ca3af;padding:20px}
 </style>
 </head>
@@ -39,9 +45,10 @@ footer{text-align:center;font-size:11px;color:#9ca3af;padding:20px}
 </header>
 <main>
   <div class="warn" id="warn"></div>
+  <div id="info"></div>
   <div id="list"></div>
 </main>
-<footer>Designed &amp; developed by Ravi Ramsundar · Rev 1.0 · 2026-12-29</footer>
+<footer>Designed &amp; developed by Ravi Ramsundar · Rev 2.0 · 2026-12-29</footer>
 
 <script type="module">
 /* ===== Firebase config (public by design; database rules control access) ===== */
@@ -50,13 +57,31 @@ const firebaseConfig = {apiKey:"AIzaSyAjzTKTTkjhcxdoScmGVKw8ByAwmmy4DNI",authDom
 const firebaseConfig = { apiKey:"...", authDomain:"...", databaseURL:"https://YOURPROJECT-default-rtdb.firebaseio.com", projectId:"...", appId:"..." };
 */
 
+const M="https://lemon-manuals.la/Audi/2018/A4%20Quattro%20Premium%2C%20Automatic%20DCT%20Trans/Repair%20and%20Diagnosis%20%28Single%20Page%29/";
+const F=M+"Brakes/Mechanical%20-%20Hydraulic/Mechanical%20Components%20%288W%29%20-%20Brakes/46%20Mechanical%20Components/Front%20Brakes/";
+const FP=F+"Brake%20Pads%2C%20Removing%20And%20Installing/Brake%20Pads%2C%20Removing%20And%20Installing%2C%201LC%2F1LD%2F1LE%2F1LF%2F1LH/";
+const R=M+"Brakes/Mechanical%20-%20Hydraulic/Mechanical%20Components%20%288W%29%20-%20Brakes/46%20Mechanical%20Components/Rear%20Brakes/";
+const RP=R+"Rear%20Brake%20Pads%2C%20Removing%20And%20Installing/";
+const WHEEL=M+"Suspension/Wheels%20%26%20Tire%20System/Wheels%2C%20Tires%2C%20Wheel%20Alignment%20%28Wheel%20And%20Tire%20General%20Information%29/44%20Wheels%2C%20Tires%2C%20Wheel%20Alignment/Wheel%20Bolt%20Tightening%20Specifications/Wheel%20Bolt%20Tightening%20Specifications%2C%20Current%20Models/";
+const MR16="https://manuals.harborfreight.com/manuals/70000-70999/70836-193175515179.pdf";
 const DATA = {
- front:{warn:"Never let the caliper hang by the hose. Keep grease off pads and rotors. Verify torque values against the video or a service manual.",
-  groups:[["Tools & parts",["17mm and 21mm sockets","M10 triple-square bit","Breaker bar and torque wrench (150+ ft-lbs)","Jack and stands","Pry bar, 90° pick, hammer","Piston spreader and caliper hanger","Suction pump, wire brush, brake cleaner, brake grease","New pads, clips, wear sensor","New 21mm caliper bolts, if the parts counter says they're required"]],
-  ["Steps",["Check brake fluid; remove some if high","Loosen wheel bolts, lift onto stands, remove wheel","Turn steering for access; pry outer pad slightly from rotor","Pop grommets, remove two M10 bolts, unplug wear sensor (driver side)","Remove anti-rattle clip","Remove two 21mm caliper bolts and hang the caliper","Remove sensor, spread pistons, remove pads and sliding clips","Clean caliper (no compressed air)","Fit new clips, grease contact points, install pads and sensor (check arrows)","Refit caliper: 148 ft-lbs","Refit harness bracket (15 ft-lbs), grommets, sensor plug","Refit anti-rattle clip, tabs down, until it clicks","Refit wheel, lower car, torque 103 ft-lbs","PUMP PEDAL until firm before moving","Bed in pads per pad maker"]]]},
- rear:{warn:"Put the parking brake in SERVICE MODE with the scan tool BEFORE touching the rear calipers. Chock the front wheels. Verify torque values against the video or a service manual.",
-  groups:[["Tools & parts",["17mm wheel socket, 13mm socket, 17mm open-end wrench","Torque wrench, jack, stands, wheel chocks","MR16 scan tool (coverage checked)","Pry bar, 90° pick, trim tool","Piston spreader, suction pump","Wire brush, brake cleaner, brake grease","New pads, clips, wear sensor, slide pin bolts"]],
-  ["Steps",["Chock front wheels, car in Park","Check brake fluid; remove some if high","Ignition on: enter SERVICE MODE with scan tool, then ignition off","Loosen wheel bolts, lift onto stands, remove wheel","Pry caliper slightly for clearance","Unplug wear sensor (passenger side) and motor plug if needed","Hold slide pins (17mm), remove two 13mm bolts","Lift off caliper and support it","Push piston in (no heavy force; if stiff, check service mode)","Remove pads and clips, clean carrier","Fit new clips, grease contact points, install pads","Fit caliper with new bolts: 26 ft-lbs","Reconnect sensor and motor plugs","Refit wheel, lower car, torque 103 ft-lbs","END SERVICE MODE with scan tool","Pump pedal until firm, test parking brake, recheck fluid, bed in pads"]]]}
+ front:{warns:["Never let the caliper hang by the brake hose. Hang it with wire.","Do not press the brake pedal while a caliper is off.","No compressed air on brake dust. Clean with mineral spirits only.","Keep grease and fluid off pad faces and rotors.","Pump the pedal until firm before the car moves."],
+  specs:[["Caliper bolts (N91147601, 4)","200 Nm / 148 ft-lbs. Clean and reuse; replace if damaged"],["Wheel bolts","120 Nm / 89 ft-lbs"],["Wear sensors","One at each front wheel"]],
+  links:[["Remove",FP+"Removing/"],["Install",FP+"Installing/"],["Parts and torque",F+"Overview%20-%20Front%20Brakes%2C%201LC%2F1LD%2F1LE%2F1LF%2F1LH/"],["Wheel bolt torque",WHEEL]],
+  groups:[["Tools & parts",["17mm wheel socket and 21mm socket (M10 triple-square if your hose bracket uses it)","Breaker bar and torque wrench (150+ ft-lbs)","Jack, stands, wheel chocks","Piston spreader, suction pump, pliers, wire to hang calipers","Mineral spirits, brake grease","New pads, complete hardware kit, 2 wear sensors"]],
+  ["Before you start",["Chock the rear wheels, car in Park","Loosen wheel bolts, lift onto stands, remove wheel","Turn the steering for access","Check brake fluid; if at MAX, remove some"]],
+  ["Remove",["Unplug the wear sensor at the caliper","Free the brake hose from its bracket; leave it attached to the caliper","Remove the two 21mm caliper bolts, lift off the caliper and hang it","Press both pistons back to relax the spring clip","Hold the pads and pull the spring clip off with pliers","Remove the pads; label them if reusing"]],
+  ["Install",["Measure rotor thickness and compare with the wear limit","Clean the caliper and check the piston boots","Press both pistons fully back","Fit all 4 anti-friction plates, narrow tab inward","Peel any film off the new pad backs and insert the pads","Push the spring clip in from the bottom until it clicks","Fit the caliper; torque both bolts to 148 ft-lbs","Refit the hose in its bracket, not twisted or rubbing","Plug in the wear sensor"]],
+  ["Before driving",["Refit wheel, lower car, torque wheel bolts to 89 ft-lbs","Press the pedal several times until firm","Recheck fluid level, then test at low speed"]]]},
+ rear:{warns:["Retract the parking brake with the scan tool BEFORE touching the rear calipers.","Never run the parking brake or press the pedal while a caliper is off.","Do not unplug the parking brake motors.","Use NEW caliper bolts and a NEW wear sensor wire.","Chock the FRONT wheels. The parking brake will be released."],
+  specs:[["Caliper bolts (WHT010085, 4)","35 Nm / 26 ft-lbs. Always replace"],["Wheel bolts","120 Nm / 89 ft-lbs"],["Wear sensor","Factory figure shows right rear; check both sides"]],
+  mr16:["Ignition OFF, plug into the port under the dash","Ignition ON, engine off","Workshop Tools → EPB Reset → OK","Pick the retract / open option and follow the screen","After reassembly, run it again to close / apply"],
+  links:[["Before removing",RP+"Removing/Notes/"],["Retract parking brake",RP+"Removing/Drive%20Back%20The%20Parking%20Brake%20Motor%3A/"],["Install",RP+"Installing/"],["Parts and torque",R+"Overview%20-%20Rear%20Brakes/"],["Wheel bolt torque",WHEEL],["MR16 owner's manual",MR16]],
+  groups:[["Tools & parts",["17mm wheel socket, 13mm socket, open-end wrench for guide pins","Torque wrench, jack, stands, wheel chocks","Maddox MR16 scan tool","Piston spreader, suction pump, pliers, wire to hang calipers","Mineral spirits, lithium grease","New pads, hardware kit, wear sensor wire, 4 caliper bolts"]],
+  ["Before the wheel comes off",["Chock the front wheels, car in Park","Release the parking brake, ignition off","Connect the MR16, ignition on, retract the parking brake (steps above)","Check brake fluid; if at MAX, remove some","Loosen wheel bolts, lift onto stands, remove wheel"]],
+  ["Remove",["Free the sensor wire: cap off the bleeder screw, open the clip","Pull the sensor contact from the inner pad; watch its clip","Remove both caliper bolts while holding the guide pins","Lift off the caliper and hang it","Remove the pads; label them if reusing"]],
+  ["Install",["Check the rotor for wear and damage","Press the piston fully back (if it will not move, check the retract step)","Clean the carrier clip surfaces; thin coat of lithium grease","Seat the clips and pads in the carrier","Fit the caliper with NEW bolts: 26 ft-lbs","Push the new sensor contact into the inner pad; secure with cap and clip","Route wire and hose so nothing rubs"]],
+  ["Before driving",["Refit wheel, lower car, torque wheel bolts to 89 ft-lbs","Press the pedal several times until firm","Close / apply the parking brake with the MR16","Press the pedal again, recheck fluid","Apply the parking brake to confirm it holds, then test at low speed"]]]}
 };
 
 const $ = s => document.querySelector(s);
@@ -75,16 +100,26 @@ let tab = "front";
 let checks = store.get("checks:"+room,{});
 let save = (id,val) => { val ? checks[id]=val : delete checks[id]; store.set("checks:"+room,checks); render(); };
 
+const el=(n,t)=>{const e=document.createElement(n); if(t) e.textContent=t; return e};
+const list=(n,a)=>{const l=el(n); l.append(...a.map(x=>el("li",x))); return l};
+
 function render(){
   const d = DATA[tab]; let total=0, done=0;
-  $("#warn").textContent = d.warn;
+  $("#warn").replaceChildren(el("strong","Warnings"), list("ul",d.warns));
+  const info=$("#info"); info.replaceChildren();
+  const tb=el("table"); d.specs.forEach(([k,v])=>{const tr=el("tr"); tr.append(el("th",k),el("td",v)); tb.append(tr)});
+  info.append(el("h2","Torque and parts"),tb);
+  if(d.mr16) info.append(el("h2","MR16: parking brake"),list("ol",d.mr16),el("p","Menu names vary by vehicle. If the MR16 cannot retract the brake, stop."));
+  const nav=el("div"); nav.className="links";
+  d.links.forEach(([t,u])=>{const a=el("a",t); a.href=u; a.target="_blank"; a.rel="noopener noreferrer"; nav.append(a)});
+  info.append(el("h2","Reference procedures"),nav,el("p","Manual links go to LEMON Manuals, an unofficial archive of Audi service information."));
   $("#list").replaceChildren();
   d.groups.forEach(([title,items],g)=>{
     const h=document.createElement("h2"); h.textContent=title; $("#list").append(h);
     items.forEach((text,i)=>{
-      const id=`${tab}-${g}-${i}`, c=checks[id];
+      const id=`${tab}-r2-${g}-${i}`, c=checks[id];
       const label=document.createElement("label"), box=document.createElement("input"), body=document.createElement("div"), t=document.createElement("span");
-      box.type="checkbox"; box.checked=!!c; t.className="t"; t.textContent=(g===1?`${i+1}. `:"")+text; body.append(t);
+      box.type="checkbox"; box.checked=!!c; t.className="t"; t.textContent=(g?`${i+1}. `:"")+text; body.append(t);
       total++;
       if(c){ done++; label.className="done";
         const w=document.createElement("span"); w.className="who";
