@@ -95,6 +95,17 @@ header{padding-top:calc(10px + env(safe-area-inset-top))}
 .jobs #all{width:100%;margin-top:10px}
 body.home{padding:0 0 20px}
 body.home header,body.home main,body.home .bar,body.home .tree,body.home .jobs{display:none}
+#vid{position:fixed;inset:0;z-index:5;background:#000d;display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto}
+#vid[hidden]{display:none}
+#vid>div{width:100%;max-width:720px;margin:auto}
+#vframe{width:100%;aspect-ratio:16/9;border:0;background:#000}
+#vnote{background:#3d3410;border-left:4px solid #ffd000;color:#fff;padding:10px;font-size:14px}
+#vlink{color:#ffd000;display:inline-block;padding:10px 0}
+#vclose{float:right;padding:10px 22px;background:#ff6a13;color:#111;font-weight:700}
+.play{display:block;margin-top:4px;padding:8px 12px;font-size:13px;color:#ffd000;background:#222425;border:1px solid #ffd000}
+#tabbar{flex:1;width:auto;min-width:60px;height:12px;accent-color:#ff6a13}
+#menu{flex:none}
+#cards button.del{background:none;border:1px solid #ff6b6b;color:#ff8f8f}
 </style>
 </head>
 <body>
@@ -103,6 +114,7 @@ body.home header,body.home main,body.home .bar,body.home .tree,body.home .jobs{d
   <div class="row">
     <button id="jobsbtn">Jobs</button>
     <span id="count"></span>
+    <progress id="tabbar" value="0" max="1" aria-label="Progress on this tab"></progress>
     <button id="menu">☰ Sections</button>
   </div>
   <div class="row" style="margin-top:8px">
@@ -110,15 +122,20 @@ body.home header,body.home main,body.home .bar,body.home .tree,body.home .jobs{d
     <button id="warnbtn">⚠ Warnings</button><button id="share">Copy job link</button><button id="reset">Reset tab</button>
   </div>
 </header>
-<section id="home" hidden><h1>2018 Audi A4 Brake Jobs</h1><button id="homenew">+ New job</button><p id="empty">No jobs on this device yet. Start one, or open a shared job link.</p><div id="cards"></div></section>
+<section id="home" hidden><h1>2018 Audi A4 Brake Jobs</h1><button id="homenew">+ New job</button><p id="empty">No jobs yet. Start one.</p><div id="cards"></div></section>
 <main>
   <div id="info"></div>
   <div id="list"></div>
 </main>
-<footer>Designed &amp; developed by Ravi Ramsundar · Rev 2.7 · 2026-12-29</footer>
+<footer>Designed &amp; developed by Ravi Ramsundar · Rev 2.8 · 2026-12-29</footer>
 <nav class="tree" id="tree" aria-label="Sections"></nav>
 <div class="bar" id="bar"></div>
 <div id="shade" hidden></div>
+<div id="vid" role="dialog" aria-modal="true" aria-label="Video" hidden><div>
+  <iframe id="vframe" title="Brake job video (FCP Euro)" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  <p id="vnote"></p>
+  <a id="vlink" target="_blank" rel="noopener noreferrer">Open in YouTube</a><button id="vclose">Close</button>
+</div></div>
 <div id="warnbox" role="alertdialog" aria-modal="true" aria-labelledby="warnh" hidden><div class="warn"><strong id="warnh">Warnings</strong><div id="warntext"></div><button id="gotit">Got it, dismiss for 1 hour</button></div></div>
 <aside class="jobs" id="jobs" aria-label="Jobs"><div class="top"><h3>Jobs</h3><button id="hide">‹ Minimize</button></div><button id="all">⌂ All jobs</button><button id="new">+ New job</button><div id="joblist"></div></aside>
 
@@ -136,17 +153,25 @@ const R=M+"Brakes/Mechanical%20-%20Hydraulic/Mechanical%20Components%20%288W%29%
 const RP=R+"Rear%20Brake%20Pads%2C%20Removing%20And%20Installing/";
 const WHEEL=M+"Suspension/Wheels%20%26%20Tire%20System/Wheels%2C%20Tires%2C%20Wheel%20Alignment%20%28Wheel%20And%20Tire%20General%20Information%29/44%20Wheels%2C%20Tires%2C%20Wheel%20Alignment/Wheel%20Bolt%20Tightening%20Specifications/Wheel%20Bolt%20Tightening%20Specifications%2C%20Current%20Models/";
 const MR16="https://manuals.harborfreight.com/manuals/70000-70999/70836-193175515179.pdf";
+// Video start times in seconds, one per step, by section (null = the video does not show it).
+const VIDEO={
+ front:{id:"m4BUequu7yU",note:"This video replaces rotors too. It says 140 Nm for wheel bolts: use the factory 120 Nm / 89 ft-lbs.",
+  at:[[90,null,null,null,null,null],[null,211,297,147],[336,304,416,369,379,503],[null,532,483,551,617,947,845,892,927],[979,998,203]]},
+ rear:{id:"qqkOX8x2kms",note:"Differences: do NOT unplug the parking brake motor (the video does at 7:18). Pads only, so leave the carrier and rotor on. The video uses VCDS, not the MR16. Wheel bolts: 120 Nm / 89 ft-lbs, not 140.",
+  at:[[86,null,null,null,null,null],[null,null,198,136,249],[304,314,445,472,492],[null,472,671,810,917,372,389],[957,977,971,null,null]]}
+};
+const clock=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
 const DATA = {
  front:{warns:["Never let the caliper hang by the brake hose. Hang it with wire.","Do not press the brake pedal while a caliper is off.","No compressed air on brake dust. Clean with mineral spirits only.","Keep grease and fluid off pad faces and rotors.","Pump the pedal until firm before the car moves."],
-  specs:[["Caliper bolts (N91147601, 4)","200 Nm / 148 ft-lbs. Clean and reuse; replace if damaged"],["Wheel bolts","120 Nm / 89 ft-lbs"],["Wear sensors","One at each front wheel"]],
+  specs:[["Caliper bolts (N91147601, 4)","200 Nm / 148 ft-lbs. Clean and reuse; replace if damaged"],["Wheel bolts","120 Nm / 89 ft-lbs"],["Wear sensor","Left front. Check the car before opening spares"]],
   links:[["Remove",FP+"Removing/"],["Install",FP+"Installing/"],["Parts and torque",F+"Overview%20-%20Front%20Brakes%2C%201LC%2F1LD%2F1LE%2F1LF%2F1LH/"],["Wheel bolt torque",WHEEL]],
-  groups:[["Tools & parts",["17mm wheel socket and 21mm socket (M10 triple-square if your hose bracket uses it)","Breaker bar and torque wrench (150+ ft-lbs)","Jack, stands, wheel chocks","Piston spreader, suction pump, pliers, wire to hang calipers","Mineral spirits, brake grease","New pads, complete hardware kit, 2 wear sensors"]],
+  groups:[["Tools & parts",["17mm wheel socket and 21mm socket (M10 triple-square if your hose bracket uses it)","Breaker bar and torque wrench (150+ ft-lbs)","Jack, stands, wheel chocks","Piston spreader, suction pump, pliers, wire to hang calipers","Mineral spirits, brake grease","New pads, complete hardware kit, front wear sensor"]],
   ["Before you start",["Chock the rear wheels, car in Park","Loosen wheel bolts, lift onto stands, remove wheel","Turn the steering for access","Check brake fluid; if at MAX, remove some"]],
   ["Remove",["Unplug the wear sensor at the caliper","Free the brake hose from its bracket; leave it attached to the caliper","Remove the two 21mm caliper bolts, lift off the caliper and hang it","Press both pistons back to relax the spring clip","Hold the pads and pull the spring clip off with pliers","Remove the pads; label them if reusing"]],
   ["Install",["Measure rotor thickness and compare with the wear limit","Clean the caliper and check the piston boots","Press both pistons fully back","Fit all 4 anti-friction plates, narrow tab inward","Peel any film off the new pad backs and insert the pads","Push the spring clip in from the bottom until it clicks","Fit the caliper; torque both bolts to 148 ft-lbs","Refit the hose in its bracket, not twisted or rubbing","Plug in the wear sensor"]],
   ["Before driving",["Refit wheel, lower car, torque wheel bolts to 89 ft-lbs","Press the pedal several times until firm","Recheck fluid level, then test at low speed"]]]},
  rear:{warns:["Retract the parking brake with the scan tool BEFORE touching the rear calipers.","Never run the parking brake or press the pedal while a caliper is off.","Do not unplug the parking brake motors.","Use NEW caliper bolts and a NEW wear sensor wire.","Chock the FRONT wheels. The parking brake will be released."],
-  specs:[["Caliper bolts (WHT010085, 4)","35 Nm / 26 ft-lbs. Always replace"],["Wheel bolts","120 Nm / 89 ft-lbs"],["Wear sensor","Factory figure shows right rear; check both sides"]],
+  specs:[["Caliper bolts (WHT010085, 4)","35 Nm / 26 ft-lbs. Always replace"],["Wheel bolts","120 Nm / 89 ft-lbs"],["Wear sensor","Right rear. Check the car before opening spares"]],
   mr16:["Ignition OFF, plug into the port under the dash","Ignition ON, engine off","Workshop Tools → EPB Reset → OK","Pick the retract / open option and follow the screen","After reassembly, run it again to close / apply"],
   links:[["Before removing",RP+"Removing/Notes/"],["Retract parking brake",RP+"Removing/Drive%20Back%20The%20Parking%20Brake%20Motor%3A/"],["Install",RP+"Installing/"],["Parts and torque",R+"Overview%20-%20Rear%20Brakes/"],["Wheel bolt torque",WHEEL],["MR16 owner's manual",MR16]],
   groups:[["Tools & parts",["17mm wheel socket, 13mm socket, open-end wrench for guide pins","Torque wrench, jack, stands, wheel chocks","Maddox MR16 scan tool","Piston spreader, suction pump, pliers, wire to hang calipers","Mineral spirits, lithium grease","New pads, hardware kit, wear sensor wire, 4 caliper bolts"]],
@@ -195,6 +220,8 @@ function build(d){
       const label=el("label"), box=el("input"), body=el("div"), t=el("span",(g?`${i+1}. `:"")+text), w=el("span");
       box.type="checkbox"; box.id=id; t.className="t"; w.className="who"; body.append(t,w);
       box.onchange=()=>save(id, box.checked?{by:"",at:Date.now()}:null);
+      const sec=VIDEO[tab].at[g]?.[i];
+      if(sec!=null){ const play=el("button",`▶ ${clock(sec)}`); play.type="button"; play.className="play"; play.setAttribute("aria-label",`Watch video at ${clock(sec)}: ${text}`); play.onclick=()=>openVideo(tab,sec); body.append(play); }
       label.append(box,body); $("#list").append(label);
     });
   });
@@ -208,6 +235,14 @@ $("#warnbtn").onclick=()=>{ $("#warnbox").hidden=false; };
 setInterval(showWarn,30000);
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden) showWarn(); });
 
+function openVideo(t,sec){
+  const v=VIDEO[t];
+  $("#vframe").src=`https://www.youtube-nocookie.com/embed/${v.id}?start=${sec}&autoplay=1&playsinline=1`;
+  $("#vlink").href=`https://www.youtube.com/watch?v=${v.id}&t=${sec}s`;
+  $("#vnote").textContent=v.note; $("#vid").hidden=false;
+}
+$("#vclose").onclick=()=>{ $("#vid").hidden=true; $("#vframe").src="about:blank"; };
+
 function render(){
   const d = DATA[tab]; let total=0, done=0;
   if(built!==tab){ built=tab; build(d); showWarn(); }
@@ -218,6 +253,7 @@ function render(){
     if(g){ total++; if(c) done++; }
   }));
   $("#count").textContent=`${done}/${total}`;
+  $("#tabbar").max=total; $("#tabbar").value=done;
   progress();
   jobs();
   document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("on",b.dataset.tab===tab));
@@ -252,6 +288,22 @@ const sync=()=>{ shade.hidden=!document.querySelector(".tree.open,.jobs.open"); 
 new MutationObserver(sync).observe($("#tree"),{attributes:true,attributeFilter:["class"]});
 new MutationObserver(sync).observe($("#jobs"),{attributes:true,attributeFilter:["class"]});
 shade.onclick=()=>{ $("#tree").classList.remove("open"); $("#jobs").classList.remove("open"); };
+
+// Public job list: one extra 24-character room mapping job id -> {by: name, at: started}.
+const LIST="publicjoblist".padEnd(24,"0");
+let listed=null, publish=()=>{}, remove=()=>alert("Delete needs a live connection.");
+const gone=id=>listed?.[id]?.by==="";
+function shareList({db,ref,onValue,set},changed){
+  publish=(id,m)=>{ if(listed && !gone(id) && (listed[id]?.by!==m.by || listed[id]?.at!==m.at)){ listed[id]={by:m.by,at:m.at}; set(ref(db,`jobs/${LIST}/${id}`),listed[id]).catch(()=>{}); } };
+  remove=id=>{ if(listed) set(ref(db,`jobs/${LIST}/${id}`),{by:"",at:Date.now()}).catch(()=>alert("Could not delete.")); else alert("Still connecting. Try again."); };
+  onValue(ref(db,`jobs/${LIST}`),s=>{
+    listed=s.val()||{};
+    const local=new Map(store.get("jobs",[]).map(j=>[j.id,j]));
+    local.forEach(j=>{ if(!listed[j.id]){ const m=store.get("checks:"+j.id,{})._meta; publish(j.id,{by:m?.by||j.name||DEFAULT,at:m?.at||j.at||Date.now()}); } });
+    Object.entries(listed).forEach(([id,m])=>{ if(!valid(id)) return; if(m.by==="") local.delete(id); else local.set(id,{id,name:m.by,at:m.at}); });
+    store.set("jobs",[...local.values()]); changed([...local.keys()]);
+  },()=>{});
+}
 
 // Jobs. The name and start date sync as the "_meta" entry ({by: name, at: started}).
 const DEFAULT="Brake job";
@@ -299,7 +351,9 @@ function drawHome(){
     const pr=el("progress"); pr.max=fn+rn; pr.value=fd+rd; pr.setAttribute("aria-label",j.name+" progress");
     open.append(el("strong",j.name),el("small",new Date(j.at).toLocaleDateString([], {weekday:"short",month:"short",day:"numeric",year:"numeric"})),el("span",`Front ${fd}/${fn} · Rear ${rd}/${rn}`),pr);
     const r=el("button","Rename"); r.onclick=()=>{ const n=prompt("Job name:",j.name)?.trim().slice(0,40); if(n) rename(j.id,{by:n,at:j.at}); };
-    card.append(open,r); return card;
+    const x=el("button","Delete"); x.className="del";
+    x.onclick=()=>{ const code=prompt(`Delete "${j.name}" for everyone? Enter the admin code.`); if(code===null) return; if(code.trim()!=="0000") return alert("Wrong code."); remove(j.id); };
+    card.append(open,r,x); return card;
   }));
 }
 $("#homenew").onclick=()=>{ location.hash=newId(); };
@@ -314,8 +368,11 @@ if(home){
     const {initializeApp}=await import(v+"firebase-app.js");
     const {getDatabase,ref,onValue,set}=await import(v+"firebase-database.js");
     const db=getDatabase(initializeApp(firebaseConfig));
-    rename=(id,meta)=>set(ref(db,`jobs/${id}/_meta`),meta).catch(()=>alert("Could not rename."));
-    store.get("jobs",[]).forEach(j=>onValue(ref(db,`jobs/${j.id}`),s=>{ if(s.exists()){ store.set("checks:"+j.id,s.val()); drawHome(); } }));
+    rename=(id,meta)=>set(ref(db,`jobs/${id}/_meta`),meta).then(()=>publish(id,meta)).catch(()=>alert("Could not rename."));
+    const seen=new Set();
+    const watch=ids=>{ ids.forEach(id=>{ if(seen.has(id)) return; seen.add(id); onValue(ref(db,`jobs/${id}`),s=>{ if(s.exists()){ const c=s.val(); store.set("checks:"+id,c); if(c._meta) publish(id,c._meta); drawHome(); } }); }); drawHome(); };
+    watch(store.get("jobs",[]).map(j=>j.id));
+    shareList({db,ref,onValue,set},watch);
   }catch{} })();
 } else {
   render();
@@ -331,7 +388,8 @@ if(firebaseConfig && !home){
     const db=getDatabase(initializeApp(firebaseConfig)), path=`jobs/${room}`;
     const fail=()=>{status.textContent="Sync error: check rules";status.className=""};
     save=(id,val)=>{ set(ref(db,`${path}/${id}`),val).catch(fail); };
-    onValue(ref(db,path),s=>{checks=s.val()||{};store.set("checks:"+room,checks);render();ensureMeta()},fail);
+    onValue(ref(db,path),s=>{checks=s.val()||{};store.set("checks:"+room,checks);render();ensureMeta();if(checks._meta) publish(room,checks._meta)},fail);
+    shareList({db,ref,onValue,set},()=>{ if(gone(room)) return location.replace(location.pathname+location.search); jobs(); if(checks._meta) publish(room,checks._meta); });
     onValue(ref(db,".info/connected"),s=>{status.textContent=s.val()?"● Live":"Offline";status.className=s.val()?"live":""});
   }catch{ status.textContent="Sync unavailable"; ensureMeta(); }
 }
