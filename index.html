@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Audi A4 Brake Pad Checklist</title>
 <style>
 *{box-sizing:border-box}
@@ -66,6 +66,20 @@ th,td{background:#3a3d40;border-color:#55595d}
 .job{border-color:#55595d}.job.cur{background:#3a3d40;border-color:#ff6a13}.job small{color:#b5b8bb}
 footer{color:#8b8f93}
 
+
+.who{min-height:17px}
+label{min-height:56px;align-items:flex-start;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer}
+label input{width:28px;height:28px;margin:0}
+button,#shade{touch-action:manipulation;cursor:pointer}
+html{-webkit-text-size-adjust:100%}
+#shade{position:fixed;inset:0;z-index:2;background:#0006}
+#warnbox{position:fixed;inset:0;z-index:6;background:#000a;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+#warnbox[hidden],#shade[hidden]{display:none}
+#warnbox .warn{max-width:440px;margin:auto;font-size:16px;background:#3d3410;color:#fff}
+#gotit{width:100%;padding:14px;background:#ffd000;color:#111;font-weight:700}
+header{padding-top:calc(10px + env(safe-area-inset-top))}
+.bar{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.tree,.jobs{padding-top:calc(12px + env(safe-area-inset-top))}
 </style>
 </head>
 <body>
@@ -76,17 +90,18 @@ footer{color:#8b8f93}
   </div>
   <div class="row" style="margin-top:8px">
     <button data-tab="front">Front</button><button data-tab="rear">Rear</button>
-    <button id="jobsbtn">Jobs</button><button id="menu">☰ Sections</button><button id="share">Copy job link</button><button id="reset">Reset tab</button>
+    <button id="warnbtn">⚠ Warnings</button><button id="jobsbtn">Jobs</button><button id="menu">☰ Sections</button><button id="share">Copy job link</button><button id="reset">Reset tab</button>
   </div>
 </header>
 <main>
-  <div class="warn" id="warn"></div>
   <div id="info"></div>
   <div id="list"></div>
 </main>
-<footer>Designed &amp; developed by Ravi Ramsundar · Rev 2.3 · 2026-12-29</footer>
+<footer>Designed &amp; developed by Ravi Ramsundar · Rev 2.4 · 2026-12-29</footer>
 <nav class="tree" id="tree" aria-label="Sections"></nav>
 <div class="bar" id="bar"></div>
+<div id="shade" hidden></div>
+<div id="warnbox" role="alertdialog" aria-modal="true" aria-labelledby="warnh" hidden><div class="warn"><strong id="warnh">Warnings</strong><div id="warntext"></div><button id="gotit">Got it, dismiss for 1 hour</button></div></div>
 <aside class="jobs" id="jobs" aria-label="Jobs"><div class="top"><h3>Jobs</h3><button id="hide">‹ Minimize</button></div><button id="new">+ New job</button><div id="joblist"></div></aside>
 
 <script type="module">
@@ -150,9 +165,9 @@ let save = (id,val) => { val ? checks[id]=val : delete checks[id]; store.set("ch
 const el=(n,t)=>{const e=document.createElement(n); if(t) e.textContent=t; return e};
 const list=(n,a)=>{const l=el(n); l.append(...a.map(x=>el("li",x))); return l};
 
-function render(){
-  const d = DATA[tab]; let total=0, done=0;
-  $("#warn").replaceChildren(el("strong","Warnings"), list("ul",d.warns));
+let built="";
+function build(d){
+  $("#warntext").replaceChildren(list("ul",d.warns));
   const info=$("#info"); info.replaceChildren();
   const tb=el("table"); d.specs.forEach(([k,v])=>{const tr=el("tr"); tr.append(el("th",k),el("td",v)); tb.append(tr)});
   info.append(el("h2","Torque and parts"),tb);
@@ -162,19 +177,34 @@ function render(){
   info.append(el("h2","Reference procedures"),nav,el("p","Manual links go to LEMON Manuals, an unofficial archive of Audi service information."));
   $("#list").replaceChildren();
   d.groups.forEach(([title,items],g)=>{
-    const h=document.createElement("h2"); h.id=`sec-${g}`; h.textContent=title; $("#list").append(h);
+    const h=el("h2",title); h.id=`sec-${g}`; $("#list").append(h);
     items.forEach((text,i)=>{
-      const id=`${tab}-r2-${g}-${i}`, c=checks[id];
-      const label=document.createElement("label"), box=document.createElement("input"), body=document.createElement("div"), t=document.createElement("span");
-      box.type="checkbox"; box.checked=!!c; t.className="t"; t.textContent=(g?`${i+1}. `:"")+text; body.append(t);
-      if(g) total++;
-      if(c){ if(g) done++; label.className="done";
-        const w=document.createElement("span"); w.className="who";
-        w.textContent=`✓ ${new Date(c.at).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}`; body.append(w); }
+      const id=`${tab}-r2-${g}-${i}`;
+      const label=el("label"), box=el("input"), body=el("div"), t=el("span",(g?`${i+1}. `:"")+text), w=el("span");
+      box.type="checkbox"; box.id=id; t.className="t"; w.className="who"; body.append(t,w);
       box.onchange=()=>save(id, box.checked?{by:"",at:Date.now()}:null);
       label.append(box,body); $("#list").append(label);
     });
   });
+}
+
+// Warnings pop up when a tab is first opened and again an hour after being dismissed.
+const HOUR=36e5, warnKey=()=>`warn:${room}:${tab}`;
+function showWarn(){ const due=Date.now()-store.get(warnKey(),0)>=HOUR; $("#warnbox").hidden=!due; }
+$("#gotit").onclick=()=>{ store.set(warnKey(),Date.now()); showWarn(); };
+$("#warnbtn").onclick=()=>{ $("#warnbox").hidden=false; };
+setInterval(showWarn,30000);
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden) showWarn(); });
+
+function render(){
+  const d = DATA[tab]; let total=0, done=0;
+  if(built!==tab){ built=tab; build(d); showWarn(); }
+  d.groups.forEach(([,items],g)=>items.forEach((_,i)=>{
+    const id=`${tab}-r2-${g}-${i}`, c=checks[id], box=document.getElementById(id), label=box.parentElement;
+    box.checked=!!c; label.className=c?"done":"";
+    label.querySelector(".who").textContent=c?`✓ ${new Date(c.at).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}`:"";
+    if(g){ total++; if(c) done++; }
+  }));
   $("#count").textContent=`${done}/${total}`;
   progress();
   jobs();
@@ -204,8 +234,12 @@ function progress(){
   const pr=el("progress"); pr.max=all; pr.value=allDone; pr.setAttribute("aria-label","Overall progress");
   bar.append(txt,pr);
 }
-$("#menu").onclick=()=>$("#tree").classList.toggle("open");
-addEventListener("click",e=>{ if(!e.target.closest("#tree,#menu")) $("#tree").classList.remove("open"); });
+$("#menu").onclick=()=>{ $("#jobs").classList.remove("open"); $("#tree").classList.toggle("open"); };
+const shade=$("#shade");
+const sync=()=>{ shade.hidden=!document.querySelector(".tree.open,.jobs.open"); };
+new MutationObserver(sync).observe($("#tree"),{attributes:true,attributeFilter:["class"]});
+new MutationObserver(sync).observe($("#jobs"),{attributes:true,attributeFilter:["class"]});
+shade.onclick=()=>{ $("#tree").classList.remove("open"); $("#jobs").classList.remove("open"); };
 
 // Jobs. The name and start date sync as the "_meta" entry ({by: name, at: started}).
 const DEFAULT="Brake job";
@@ -232,7 +266,6 @@ document.body.classList.toggle("nojobs",store.get("nojobs",false));
 $("#jobsbtn").onclick=()=>{ if(wide.matches){ store.set("nojobs",document.body.classList.toggle("nojobs")); } else $("#jobs").classList.toggle("open"); };
 $("#hide").onclick=()=>{ $("#jobs").classList.remove("open"); if(wide.matches){ document.body.classList.add("nojobs"); store.set("nojobs",true); } };
 $("#new").onclick=()=>{ location.hash=newId(); };
-addEventListener("click",e=>{ if(!e.composedPath().some(n=>n.id==="jobs"||n.id==="jobsbtn")) $("#jobs").classList.remove("open"); });
 
 document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
 $("#share").onclick=async()=>{ try{await navigator.clipboard.writeText(location.href);alert("Link copied.")}catch{prompt("Copy this link:",location.href)} };
