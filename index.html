@@ -115,7 +115,7 @@ body.home header,body.home main,body.home .bar,body.home .tree,body.home .jobs{d
   <div id="info"></div>
   <div id="list"></div>
 </main>
-<footer>Designed &amp; developed by Ravi Ramsundar · Rev 2.6 · 2026-12-29</footer>
+<footer>Designed &amp; developed by Ravi Ramsundar · Rev 2.7 · 2026-12-29</footer>
 <nav class="tree" id="tree" aria-label="Sections"></nav>
 <div class="bar" id="bar"></div>
 <div id="shade" hidden></div>
@@ -162,7 +162,10 @@ const store = {get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{
 const newId=()=>[...crypto.getRandomValues(new Uint8Array(24))].map(b=>"abcdefghijklmnopqrstuvwxyz0123456789"[b%36]).join("");
 const valid=id=>/^[a-z0-9]{24}$/.test(id);
 // Plain address = job list. An address ending in #job-id = that job's checklist.
-let room = location.hash.slice(1);
+// The address is #job-code~job-name. Only the code identifies the job; the name is a readable label.
+const idFromHash=()=>location.hash.slice(1).split("~")[0];
+const slug=n=>(n||"").toLowerCase().replace(/['’]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
+let room = idFromHash();
 const home = !valid(room);
 if(!home) store.set("room",room);
 addEventListener("hashchange",()=>location.reload());
@@ -254,6 +257,8 @@ shade.onclick=()=>{ $("#tree").classList.remove("open"); $("#jobs").classList.re
 const DEFAULT="Brake job";
 function ensureMeta(){ if(!checks._meta){ const times=Object.values(checks).map(c=>c.at); save("_meta",{by:DEFAULT,at:times.length?Math.min(...times):Date.now()}); } }
 function jobs(){
+  const tag=slug(checks._meta?.by);
+  if(tag && location.hash!==`#${room}~${tag}`) history.replaceState(null,"",`#${room}~${tag}`);
   const all=store.get("jobs",[]).filter(j=>j.id!==room), m=checks._meta;
   const old=store.get("jobs",[]).find(j=>j.id===room);
   all.push({id:room, name:m?.by||old?.name||DEFAULT, at:m?.at||old?.at||Date.now()});
@@ -262,7 +267,7 @@ function jobs(){
     const row=el("div"); row.className="job"+(j.id===room?" cur":"");
     const pick=el("button"); pick.className="pick";
     pick.append(el("span",j.name),el("small",new Date(j.at).toLocaleDateString([], {weekday:"short",month:"short",day:"numeric",year:"numeric"})));
-    pick.onclick=()=>{ if(j.id!==room) location.hash=j.id; };
+    pick.onclick=()=>{ if(j.id!==room) location.hash=j.id+(slug(j.name)?"~"+slug(j.name):""); };
     row.append(pick);
     if(j.id===room){ const r=el("button","Rename"); r.className="ren";
       r.onclick=()=>{ const n=prompt("Job name:",j.name)?.trim().slice(0,40); if(n) save("_meta",{by:n,at:j.at}); };
@@ -290,7 +295,7 @@ function drawHome(){
   $("#cards").replaceChildren(...list.map(j=>{
     const [[fd,fn],[rd,rn]]=counted(store.get("checks:"+j.id,{}));
     const card=el("div"); card.className="card";
-    const open=el("a"); open.href="#"+j.id;
+    const open=el("a"); open.href="#"+j.id+(slug(j.name)?"~"+slug(j.name):"");
     const pr=el("progress"); pr.max=fn+rn; pr.value=fd+rd; pr.setAttribute("aria-label",j.name+" progress");
     open.append(el("strong",j.name),el("small",new Date(j.at).toLocaleDateString([], {weekday:"short",month:"short",day:"numeric",year:"numeric"})),el("span",`Front ${fd}/${fn} · Rear ${rd}/${rn}`),pr);
     const r=el("button","Rename"); r.onclick=()=>{ const n=prompt("Job name:",j.name)?.trim().slice(0,40); if(n) rename(j.id,{by:n,at:j.at}); };
@@ -299,7 +304,7 @@ function drawHome(){
 }
 $("#homenew").onclick=()=>{ location.hash=newId(); };
 $("#all").onclick=()=>{ history.pushState(null,"",location.pathname+location.search); location.reload(); };
-addEventListener("popstate",()=>{ if(valid(location.hash.slice(1))===home) location.reload(); });
+addEventListener("popstate",()=>{ if(valid(idFromHash())===home) location.reload(); });
 document.body.classList.toggle("home",home);
 $("#home").hidden=!home;
 if(home){
