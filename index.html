@@ -80,29 +80,47 @@ html{-webkit-text-size-adjust:100%}
 header{padding-top:calc(10px + env(safe-area-inset-top))}
 .bar{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
 .tree,.jobs{padding-top:calc(12px + env(safe-area-inset-top))}
+#menu{margin-left:auto}
+#home{max-width:700px;margin:auto;padding:calc(20px + env(safe-area-inset-top)) 14px 0}
+#home[hidden]{display:none}
+#home h1{font-size:20px;color:#ffd000;border-bottom:8px solid;border-image:repeating-linear-gradient(135deg,#ffd000 0 12px,#111 12px 24px) 8;padding-bottom:10px}
+#homenew{width:100%;padding:16px;font-size:17px;font-weight:700;background:#ff6a13;color:#111;margin:6px 0 14px}
+.card{display:flex;align-items:center;gap:10px;background:#3a3d40;border-left:4px solid #ff6a13;border-radius:3px;padding:12px;margin-bottom:8px}
+.card a{flex:1;color:inherit;text-decoration:none}
+.card strong,.card small,.card span{display:block}
+.card small{color:#b5b8bb;font-size:12px;margin-bottom:6px}
+.card span{font-size:13px;margin-bottom:4px}
+#empty{color:#b5b8bb}
+#empty[hidden]{display:none}
+.jobs #all{width:100%;margin-top:10px}
+body.home{padding:0 0 20px}
+body.home header,body.home main,body.home .bar,body.home .tree,body.home .jobs{display:none}
 </style>
 </head>
 <body>
 <header>
   <h1>2018 Audi A4 Brake Pads <span id="status">This device only</span></h1>
   <div class="row">
+    <button id="jobsbtn">Jobs</button>
     <span id="count"></span>
+    <button id="menu">☰ Sections</button>
   </div>
   <div class="row" style="margin-top:8px">
     <button data-tab="front">Front</button><button data-tab="rear">Rear</button>
-    <button id="warnbtn">⚠ Warnings</button><button id="jobsbtn">Jobs</button><button id="menu">☰ Sections</button><button id="share">Copy job link</button><button id="reset">Reset tab</button>
+    <button id="warnbtn">⚠ Warnings</button><button id="share">Copy job link</button><button id="reset">Reset tab</button>
   </div>
 </header>
+<section id="home" hidden><h1>2018 Audi A4 Brake Jobs</h1><button id="homenew">+ New job</button><p id="empty">No jobs on this device yet. Start one, or open a shared job link.</p><div id="cards"></div></section>
 <main>
   <div id="info"></div>
   <div id="list"></div>
 </main>
-<footer>Designed &amp; developed by Ravi Ramsundar · Rev 2.4 · 2026-12-29</footer>
+<footer>Designed &amp; developed by Ravi Ramsundar · Rev 2.6 · 2026-12-29</footer>
 <nav class="tree" id="tree" aria-label="Sections"></nav>
 <div class="bar" id="bar"></div>
 <div id="shade" hidden></div>
 <div id="warnbox" role="alertdialog" aria-modal="true" aria-labelledby="warnh" hidden><div class="warn"><strong id="warnh">Warnings</strong><div id="warntext"></div><button id="gotit">Got it, dismiss for 1 hour</button></div></div>
-<aside class="jobs" id="jobs" aria-label="Jobs"><div class="top"><h3>Jobs</h3><button id="hide">‹ Minimize</button></div><button id="new">+ New job</button><div id="joblist"></div></aside>
+<aside class="jobs" id="jobs" aria-label="Jobs"><div class="top"><h3>Jobs</h3><button id="hide">‹ Minimize</button></div><button id="all">⌂ All jobs</button><button id="new">+ New job</button><div id="joblist"></div></aside>
 
 <script type="module">
 /* ===== Firebase config (public by design; database rules control access) ===== */
@@ -143,19 +161,10 @@ const store = {get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{
 
 const newId=()=>[...crypto.getRandomValues(new Uint8Array(24))].map(b=>"abcdefghijklmnopqrstuvwxyz0123456789"[b%36]).join("");
 const valid=id=>/^[a-z0-9]{24}$/.test(id);
-// Every step (not tools) checked on a job from an earlier day: the plain address starts a new one.
-function finished(id){
-  const c=store.get("checks:"+id,{});
-  const done=["front","rear"].every(t=>DATA[t].groups.every(([,n],g)=>!g||n.every((_,i)=>c[`${t}-r2-${g}-${i}`])));
-  return done && c._meta && new Date(c._meta.at).toDateString()!==new Date().toDateString();
-}
+// Plain address = job list. An address ending in #job-id = that job's checklist.
 let room = location.hash.slice(1);
-if(!valid(room)){
-  room = store.get("room","");
-  if(!valid(room) || finished(room)) room = newId();
-  history.replaceState(null,"","#"+room);
-}
-store.set("room",room);
+const home = !valid(room);
+if(!home) store.set("room",room);
 addEventListener("hashchange",()=>location.reload());
 
 let tab = "front";
@@ -190,7 +199,7 @@ function build(d){
 
 // Warnings pop up when a tab is first opened and again an hour after being dismissed.
 const HOUR=36e5, warnKey=()=>`warn:${room}:${tab}`;
-function showWarn(){ const due=Date.now()-store.get(warnKey(),0)>=HOUR; $("#warnbox").hidden=!due; }
+function showWarn(){ if(home) return; const due=Date.now()-store.get(warnKey(),0)>=HOUR; $("#warnbox").hidden=!due; }
 $("#gotit").onclick=()=>{ store.set(warnKey(),Date.now()); showWarn(); };
 $("#warnbtn").onclick=()=>{ $("#warnbox").hidden=false; };
 setInterval(showWarn,30000);
@@ -271,10 +280,44 @@ document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{tab=b.dataset.
 $("#share").onclick=async()=>{ try{await navigator.clipboard.writeText(location.href);alert("Link copied.")}catch{prompt("Copy this link:",location.href)} };
 let resetTab = () => Object.keys(checks).filter(k=>k.startsWith(tab)).forEach(k=>save(k,null));
 $("#reset").onclick=()=>{ if(confirm(`Clear all ${tab} checkmarks for everyone on this job?`)) resetTab(); };
-render();
-if(!firebaseConfig) ensureMeta();
+// Landing page
+const counted=c=>["front","rear"].map(t=>{let d=0,n=0; DATA[t].groups.forEach(([,items],g)=>{ if(g) items.forEach((_,i)=>{n++; if(c[`${t}-r2-${g}-${i}`]) d++;}); }); return [d,n];});
+let rename=(id,meta)=>{ const c=store.get("checks:"+id,{}); c._meta=meta; store.set("checks:"+id,c); drawHome(); };
+function drawHome(){
+  const list=store.get("jobs",[]).map(j=>{ const m=store.get("checks:"+j.id,{})._meta; return {id:j.id,name:m?.by||j.name||DEFAULT,at:m?.at||j.at}; }).sort((a,b)=>b.at-a.at);
+  store.set("jobs",list);
+  $("#empty").hidden=!!list.length;
+  $("#cards").replaceChildren(...list.map(j=>{
+    const [[fd,fn],[rd,rn]]=counted(store.get("checks:"+j.id,{}));
+    const card=el("div"); card.className="card";
+    const open=el("a"); open.href="#"+j.id;
+    const pr=el("progress"); pr.max=fn+rn; pr.value=fd+rd; pr.setAttribute("aria-label",j.name+" progress");
+    open.append(el("strong",j.name),el("small",new Date(j.at).toLocaleDateString([], {weekday:"short",month:"short",day:"numeric",year:"numeric"})),el("span",`Front ${fd}/${fn} · Rear ${rd}/${rn}`),pr);
+    const r=el("button","Rename"); r.onclick=()=>{ const n=prompt("Job name:",j.name)?.trim().slice(0,40); if(n) rename(j.id,{by:n,at:j.at}); };
+    card.append(open,r); return card;
+  }));
+}
+$("#homenew").onclick=()=>{ location.hash=newId(); };
+$("#all").onclick=()=>{ history.pushState(null,"",location.pathname+location.search); location.reload(); };
+addEventListener("popstate",()=>{ if(valid(location.hash.slice(1))===home) location.reload(); });
+document.body.classList.toggle("home",home);
+$("#home").hidden=!home;
+if(home){
+  drawHome();
+  if(firebaseConfig) (async()=>{ try{
+    const v="https://www.gstatic.com/firebasejs/10.12.2/";
+    const {initializeApp}=await import(v+"firebase-app.js");
+    const {getDatabase,ref,onValue,set}=await import(v+"firebase-database.js");
+    const db=getDatabase(initializeApp(firebaseConfig));
+    rename=(id,meta)=>set(ref(db,`jobs/${id}/_meta`),meta).catch(()=>alert("Could not rename."));
+    store.get("jobs",[]).forEach(j=>onValue(ref(db,`jobs/${j.id}`),s=>{ if(s.exists()){ store.set("checks:"+j.id,s.val()); drawHome(); } }));
+  }catch{} })();
+} else {
+  render();
+  if(!firebaseConfig) ensureMeta();
+}
 
-if(firebaseConfig){
+if(firebaseConfig && !home){
   const status=$("#status"); status.textContent="Connecting…";
   try{
     const v="https://www.gstatic.com/firebasejs/10.12.2/";
