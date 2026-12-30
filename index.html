@@ -12,7 +12,6 @@ h1{font-size:17px;margin:0 0 6px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #status{font-size:12px;padding:2px 8px;border-radius:10px;background:#92400e}
 #status.live{background:#166534}
-input#name{flex:1;min-width:120px;padding:8px;border-radius:6px;border:0;font-size:16px}
 button{padding:8px 12px;border:0;border-radius:6px;background:#374151;color:#fff;font-size:14px}
 button.on{background:#dc2626}
 main{max-width:700px;margin:auto;padding:12px}
@@ -51,13 +50,28 @@ body{padding-bottom:90px}
 .job button.ren{background:none;color:#374151;font-size:12px;text-decoration:underline;padding:8px 4px}
 @media(min-width:1000px){body:not(.nojobs){padding-left:230px}body:not(.nojobs) .jobs{transform:none;visibility:visible;box-shadow:none}body:not(.nojobs) .bar{left:230px}}
 footer{text-align:center;font-size:11px;color:#9ca3af;padding:20px}
+/* Torque Stripe */
+body{background:#2b2d2f;color:#eee;font-family:'DejaVu Sans Condensed','Liberation Sans Narrow',sans-serif}
+header{background:#18191a;border-bottom:8px solid;border-image:repeating-linear-gradient(135deg,#ffd000 0 12px,#111 12px 24px) 8}.bar{background:#18191a}
+h2{color:#ffd000;text-transform:uppercase;letter-spacing:1px}label{background:#3a3d40;border-radius:3px;position:relative;overflow:hidden}
+label.done{background:#323436}label.done::after{content:'';position:absolute;right:26px;top:-10px;bottom:-10px;width:9px;background:#ff6a13;transform:rotate(22deg)}
+label.done .t{color:#aaa}.who{color:#ff9a57}label input{accent-color:#ff6a13}button{background:#4a4e52}button.on{background:#ff6a13;color:#111}progress{accent-color:#ff6a13}
+.warn{background:#3d3410;border-color:#ffd000}
+th,td{background:#3a3d40;border-color:#55595d}
+.links a{background:#3a3d40;border-color:#55595d;color:#ffd000}
+#info p{color:#b5b8bb}
+.tree,.jobs{background:#222425;border-color:#55595d;color:#eee}
+.tree button,.jobs button.pick,.job button.ren{background:none;color:#eee}
+.tree button{border-color:#55595d}.tree button.ok{color:#ff9a57;border-color:#ff6a13}
+.job{border-color:#55595d}.job.cur{background:#3a3d40;border-color:#ff6a13}.job small{color:#b5b8bb}
+footer{color:#8b8f93}
+
 </style>
 </head>
 <body>
 <header>
   <h1>2018 Audi A4 Brake Pads <span id="status">This device only</span></h1>
   <div class="row">
-    <input id="name" list="names" placeholder="Your name" autocomplete="off" maxlength="40"><datalist id="names"></datalist>
     <span id="count"></span>
   </div>
   <div class="row" style="margin-top:8px">
@@ -70,7 +84,7 @@ footer{text-align:center;font-size:11px;color:#9ca3af;padding:20px}
   <div id="info"></div>
   <div id="list"></div>
 </main>
-<footer>Designed &amp; developed by Ravi Ramsundar · Rev 2.2 · 2026-12-29</footer>
+<footer>Designed &amp; developed by Ravi Ramsundar · Rev 2.3 · 2026-12-29</footer>
 <nav class="tree" id="tree" aria-label="Sections"></nav>
 <div class="bar" id="bar"></div>
 <aside class="jobs" id="jobs" aria-label="Jobs"><div class="top"><h3>Jobs</h3><button id="hide">‹ Minimize</button></div><button id="new">+ New job</button><div id="joblist"></div></aside>
@@ -156,12 +170,8 @@ function render(){
       if(g) total++;
       if(c){ if(g) done++; label.className="done";
         const w=document.createElement("span"); w.className="who";
-        w.textContent=`✓ ${c.by} · ${new Date(c.at).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}`; body.append(w); }
-      box.onchange=()=>{
-        const by=$("#name").value.trim();
-        if(box.checked && !by){ box.checked=false; alert("Enter your name first."); $("#name").focus(); return; }
-        if(box.checked){ remember(by); save(id,{by,at:Date.now()}); } else save(id,null);
-      };
+        w.textContent=`✓ ${new Date(c.at).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}`; body.append(w); }
+      box.onchange=()=>save(id, box.checked?{by:"",at:Date.now()}:null);
       label.append(box,body); $("#list").append(label);
     });
   });
@@ -224,14 +234,11 @@ $("#hide").onclick=()=>{ $("#jobs").classList.remove("open"); if(wide.matches){ 
 $("#new").onclick=()=>{ location.hash=newId(); };
 addEventListener("click",e=>{ if(!e.composedPath().some(n=>n.id==="jobs"||n.id==="jobsbtn")) $("#jobs").classList.remove("open"); });
 
-function fillNames(){ $("#names").replaceChildren(...store.get("names",[]).map(n=>new Option(n,n))); }
-function remember(n){ store.set("names",[n,...store.get("names",[]).filter(x=>x!==n)].slice(0,5)); fillNames(); }
-
 document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
 $("#share").onclick=async()=>{ try{await navigator.clipboard.writeText(location.href);alert("Link copied.")}catch{prompt("Copy this link:",location.href)} };
 let resetTab = () => Object.keys(checks).filter(k=>k.startsWith(tab)).forEach(k=>save(k,null));
 $("#reset").onclick=()=>{ if(confirm(`Clear all ${tab} checkmarks for everyone on this job?`)) resetTab(); };
-fillNames(); render();
+render();
 if(!firebaseConfig) ensureMeta();
 
 if(firebaseConfig){
