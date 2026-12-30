@@ -98,6 +98,7 @@ body.home header,body.home main,body.home .bar,body.home .tree,body.home .jobs{d
 #vid{position:fixed;inset:0;z-index:5;background:#000d;display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto}
 #vid[hidden]{display:none}
 #vid>div{width:100%;max-width:720px;margin:auto}
+#vslot{aspect-ratio:16/9;background:#000}
 #vframe{width:100%;aspect-ratio:16/9;border:0;background:#000}
 #vnote{background:#3d3410;border-left:4px solid #ffd000;color:#fff;padding:10px;font-size:14px}
 #vlink{color:#ffd000;display:inline-block;padding:10px 0}
@@ -127,12 +128,12 @@ body.home header,body.home main,body.home .bar,body.home .tree,body.home .jobs{d
   <div id="info"></div>
   <div id="list"></div>
 </main>
-<footer>Designed &amp; developed by Ravi Ramsundar · Rev 2.8 · 2026-12-29</footer>
+<footer>Designed &amp; developed by Ravi Ramsundar · Rev 2.9 · 2026-12-29</footer>
 <nav class="tree" id="tree" aria-label="Sections"></nav>
 <div class="bar" id="bar"></div>
 <div id="shade" hidden></div>
 <div id="vid" role="dialog" aria-modal="true" aria-label="Video" hidden><div>
-  <iframe id="vframe" title="Brake job video (FCP Euro)" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  <div id="vslot"></div>
   <p id="vnote"></p>
   <a id="vlink" target="_blank" rel="noopener noreferrer">Open in YouTube</a><button id="vclose">Close</button>
 </div></div>
@@ -235,13 +236,32 @@ $("#warnbtn").onclick=()=>{ $("#warnbox").hidden=false; };
 setInterval(showWarn,30000);
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden) showWarn(); });
 
+// A fresh iframe each time: changing the src of an existing one adds its own Back-button history.
 function openVideo(t,sec){
-  const v=VIDEO[t];
-  $("#vframe").src=`https://www.youtube-nocookie.com/embed/${v.id}?start=${sec}&autoplay=1&playsinline=1`;
+  const v=VIDEO[t], f=document.createElement("iframe");
+  f.id="vframe"; f.title="Brake job video (FCP Euro)"; f.allow="autoplay; encrypted-media; picture-in-picture; fullscreen"; f.allowFullscreen=true; f.referrerPolicy="strict-origin-when-cross-origin";
+  f.src=`https://www.youtube-nocookie.com/embed/${v.id}?start=${sec}&autoplay=1&playsinline=1`;
+  $("#vslot").replaceChildren(f);
   $("#vlink").href=`https://www.youtube.com/watch?v=${v.id}&t=${sec}s`;
   $("#vnote").textContent=v.note; $("#vid").hidden=false;
+  history.pushState({v:1},"");
 }
-$("#vclose").onclick=()=>{ $("#vid").hidden=true; $("#vframe").src="about:blank"; };
+function closeVideo(){ $("#vid").hidden=true; $("#vslot").replaceChildren(); }
+$("#vclose").onclick=()=>{ closeVideo(); if(history.state?.v) history.back(); };
+
+// Back button: an extra history entry on the checklist lets us close the video or ask before leaving.
+let leaving=false;
+function arm(){ if(!home && !history.state) history.pushState({g:1},""); }
+addEventListener("pointerdown",arm,true); addEventListener("keydown",arm,true);
+const sure=()=>confirm("Leave this checklist? Your checkmarks are saved.");
+function leaveTo(hash){ leaving=true; if(hash) location.hash=hash; else location.replace(location.pathname+location.search); }
+addEventListener("popstate",e=>{
+  if(!$("#vid").hidden){ closeVideo(); return; }
+  if(home){ if(valid(idFromHash())) location.reload(); return; }
+  if(e.state || idFromHash()!==room || leaving) return;   // other hash changes reload via "hashchange"
+  if(sure()) leaveTo(); else history.forward();
+});
+addEventListener("beforeunload",e=>{ if(!home && !leaving){ e.preventDefault(); e.returnValue=""; } });
 
 function render(){
   const d = DATA[tab]; let total=0, done=0;
@@ -310,7 +330,7 @@ const DEFAULT="Brake job";
 function ensureMeta(){ if(!checks._meta){ const times=Object.values(checks).map(c=>c.at); save("_meta",{by:DEFAULT,at:times.length?Math.min(...times):Date.now()}); } }
 function jobs(){
   const tag=slug(checks._meta?.by);
-  if(tag && location.hash!==`#${room}~${tag}`) history.replaceState(null,"",`#${room}~${tag}`);
+  if(tag && location.hash!==`#${room}~${tag}`) history.replaceState(history.state,"",`#${room}~${tag}`);
   const all=store.get("jobs",[]).filter(j=>j.id!==room), m=checks._meta;
   const old=store.get("jobs",[]).find(j=>j.id===room);
   all.push({id:room, name:m?.by||old?.name||DEFAULT, at:m?.at||old?.at||Date.now()});
@@ -319,7 +339,7 @@ function jobs(){
     const row=el("div"); row.className="job"+(j.id===room?" cur":"");
     const pick=el("button"); pick.className="pick";
     pick.append(el("span",j.name),el("small",new Date(j.at).toLocaleDateString([], {weekday:"short",month:"short",day:"numeric",year:"numeric"})));
-    pick.onclick=()=>{ if(j.id!==room) location.hash=j.id+(slug(j.name)?"~"+slug(j.name):""); };
+    pick.onclick=()=>{ if(j.id!==room && sure()) leaveTo(j.id+(slug(j.name)?"~"+slug(j.name):"")); };
     row.append(pick);
     if(j.id===room){ const r=el("button","Rename"); r.className="ren";
       r.onclick=()=>{ const n=prompt("Job name:",j.name)?.trim().slice(0,40); if(n) save("_meta",{by:n,at:j.at}); };
@@ -331,7 +351,7 @@ const wide=matchMedia("(min-width:1000px)");
 document.body.classList.toggle("nojobs",store.get("nojobs",false));
 $("#jobsbtn").onclick=()=>{ if(wide.matches){ store.set("nojobs",document.body.classList.toggle("nojobs")); } else $("#jobs").classList.toggle("open"); };
 $("#hide").onclick=()=>{ $("#jobs").classList.remove("open"); if(wide.matches){ document.body.classList.add("nojobs"); store.set("nojobs",true); } };
-$("#new").onclick=()=>{ location.hash=newId(); };
+$("#new").onclick=()=>{ if(sure()) leaveTo(newId()); };
 
 document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
 $("#share").onclick=async()=>{ try{await navigator.clipboard.writeText(location.href);alert("Link copied.")}catch{prompt("Copy this link:",location.href)} };
@@ -357,8 +377,7 @@ function drawHome(){
   }));
 }
 $("#homenew").onclick=()=>{ location.hash=newId(); };
-$("#all").onclick=()=>{ history.pushState(null,"",location.pathname+location.search); location.reload(); };
-addEventListener("popstate",()=>{ if(valid(idFromHash())===home) location.reload(); });
+$("#all").onclick=()=>{ if(sure()) leaveTo(); };
 document.body.classList.toggle("home",home);
 $("#home").hidden=!home;
 if(home){
@@ -389,7 +408,7 @@ if(firebaseConfig && !home){
     const fail=()=>{status.textContent="Sync error: check rules";status.className=""};
     save=(id,val)=>{ set(ref(db,`${path}/${id}`),val).catch(fail); };
     onValue(ref(db,path),s=>{checks=s.val()||{};store.set("checks:"+room,checks);render();ensureMeta();if(checks._meta) publish(room,checks._meta)},fail);
-    shareList({db,ref,onValue,set},()=>{ if(gone(room)) return location.replace(location.pathname+location.search); jobs(); if(checks._meta) publish(room,checks._meta); });
+    shareList({db,ref,onValue,set},()=>{ if(gone(room)) return leaveTo(); jobs(); if(checks._meta) publish(room,checks._meta); });
     onValue(ref(db,".info/connected"),s=>{status.textContent=s.val()?"● Live":"Offline";status.className=s.val()?"live":""});
   }catch{ status.textContent="Sync unavailable"; ensureMeta(); }
 }
