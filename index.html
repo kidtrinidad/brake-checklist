@@ -103,10 +103,28 @@ body.home header,body.home main,body.home .bar,body.home .tree,body.home .jobs{d
 #vnote{background:#3d3410;border-left:4px solid #ffd000;color:#fff;padding:10px;font-size:14px}
 #vlink{color:#ffd000;display:inline-block;padding:10px 0}
 #vclose{float:right;padding:10px 22px;background:#ff6a13;color:#111;font-weight:700}
-.play{display:block;margin-top:4px;padding:8px 12px;font-size:13px;color:#ffd000;background:#222425;border:1px solid #ffd000}
+.play{margin-top:4px;padding:8px 12px;font-size:13px;color:#ffd000;background:#222425;border:1px solid #ffd000}
 #tabbar{flex:1;width:auto;min-width:60px;height:12px;accent-color:#ff6a13}
 #menu{flex:none}
 #cards button.del{background:none;border:1px solid #ff6b6b;color:#ff8f8f}
+.media{display:inline-block;margin:4px 0 0;padding:8px 12px;font-size:13px;color:#fff;background:#222425;border:1px solid #888}
+.play{display:inline-block;margin-right:8px}
+.media.has{border-color:#ff6a13;background:#4a2a12}
+#media{position:fixed;inset:0;z-index:5;background:#000d;overflow:auto;padding:12px}
+#media[hidden]{display:none}
+#media>div{max-width:560px;margin:0 auto;background:#2b2d2f;border:1px solid #555;border-top:4px solid #ff6a13;padding:14px}
+#mtitle{margin:0 0 10px;color:#ffd000;font-size:16px}
+.mbtns{display:flex;gap:8px}
+.mbtns label{display:block;flex:1;text-align:center;padding:12px;background:#4a4d50;color:#fff;border-radius:6px;cursor:pointer}
+.mbtns input{position:absolute;opacity:0;width:1px;height:1px}
+#mphotos{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+#mphotos figure{margin:0;width:calc(50% - 4px)}
+#mphotos figure.big{width:100%}
+#mphotos img{width:100%;display:block;border-radius:4px}
+#mnote,#mold{box-sizing:border-box;width:100%;background:#1c1d1f;color:#fff;border:1px solid #777;padding:8px;font:inherit}
+#mold{margin-top:6px}
+#mstate{font-size:12px;color:#bbb;min-height:1em}
+#mclose{width:100%;padding:12px;background:#ff6a13;color:#111;font-weight:700}
 </style>
 </head>
 <body>
@@ -128,10 +146,19 @@ body.home header,body.home main,body.home .bar,body.home .tree,body.home .jobs{d
   <div id="info"></div>
   <div id="list"></div>
 </main>
-<footer>Designed &amp; developed by Ravi Ramsundar · Rev 2.9 · 2026-12-29</footer>
+<footer>Designed &amp; developed by Ravi Ramsundar · Rev 3.0 · 2026-12-30</footer>
 <nav class="tree" id="tree" aria-label="Sections"></nav>
 <div class="bar" id="bar"></div>
 <div id="shade" hidden></div>
+<div id="media" role="dialog" aria-modal="true" aria-labelledby="mtitle" hidden><div>
+  <h3 id="mtitle"></h3>
+  <div class="mbtns"><label>📷 Take photo<input id="mcam" type="file" accept="image/*" capture="environment"></label><label>🖼 Choose photo<input id="mpick" type="file" accept="image/*" multiple></label></div>
+  <div id="mphotos"></div>
+  <textarea id="mnote" rows="4" maxlength="1000" placeholder="Notes: what you removed, what you fitted, anything odd" aria-label="Notes"></textarea>
+  <select id="mold" aria-label="Reuse an earlier note"></select>
+  <p id="mstate"></p>
+  <button id="mclose" type="button">Done</button>
+</div></div>
 <div id="vid" role="dialog" aria-modal="true" aria-label="Video" hidden><div>
   <div id="vslot"></div>
   <p id="vnote"></p>
@@ -223,6 +250,7 @@ function build(d){
       box.onchange=()=>save(id, box.checked?{by:"",at:Date.now()}:null);
       const sec=VIDEO[tab].at[g]?.[i];
       if(sec!=null){ const play=el("button",`▶ ${clock(sec)}`); play.type="button"; play.className="play"; play.setAttribute("aria-label",`Watch video at ${clock(sec)}: ${text}`); play.onclick=()=>openVideo(tab,sec); body.append(play); }
+      if(hasMedia(tab,g,i)){ const m=el("button"); m.type="button"; m.className="media"; m.dataset.id=id; m.setAttribute("aria-label",`Photos and notes: ${text}`); m.onclick=()=>openMedia(id,`${tab==="front"?"Front":"Rear"}: ${text}`); body.append(m); }
       label.append(box,body); $("#list").append(label);
     });
   });
@@ -237,6 +265,54 @@ setInterval(showWarn,30000);
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden) showWarn(); });
 
 // A fresh iframe each time: changing the src of an existing one adds its own Back-button history.
+// Photos and notes on remove / install steps. Kept on this device, and synced when the database allows it.
+const hasMedia=(t,g,i)=>g===2||g===3||(g===4&&i===0)||(g===1&&i===(t==="front"?1:4));
+let media=store.get("media:"+room,{}), pending=store.get("pending:"+room,{}), send=null, open_=null, noteTimer;
+const keep=()=>{ try{ localStorage.setItem("media:"+room,JSON.stringify(media)); localStorage.setItem("pending:"+room,JSON.stringify(pending)); return true; }catch{ return false; } };
+const at_=(o,path)=>path.split("/").reduce((n,k)=>n?.[k],o);
+function put(o,path,val){ const k=path.split("/"), last=k.pop(); let n=o; k.forEach(x=>n=n[x]??={}); val===null?delete n[last]:n[last]=val; }
+function upload(path){ if(!send) return; const val=pending[path]; send(path,val).then(()=>{ if(pending[path]===val){ delete pending[path]; keep(); saved(); } }).catch(()=>saved()); }
+function write(path,val){
+  const before=at_(media,path)??null; put(media,path,val); pending[path]=val;
+  if(!keep() && !send){ put(media,path,before); delete pending[path]; alert("This device is out of photo space. Remove a photo and try again."); return; }
+  upload(path); saved(); marks();
+}
+function remoteMedia(data){ media=data||{}; Object.entries(pending).forEach(([k,v])=>{ put(media,k,v); upload(k); }); keep(); marks(); if(open_) drawMedia(); }
+const mediaCount=id=>[Object.keys(media[id]?.photos||{}).length, !!media[id]?.note];
+function marks(){ document.querySelectorAll(".media").forEach(b=>{ const [n,note]=mediaCount(b.dataset.id); b.textContent=n||note?`📷 ${n}${note?" · 📝 note":""}`:"📷 Photo / note"; b.classList.toggle("has",!!(n||note)); }); }
+function saved(){ if(!open_) return; const waiting=Object.keys(pending).some(k=>k.startsWith(open_+"/")); $("#mstate").textContent=waiting?"Saved on this device only (not synced yet)":mediaCount(open_).some(Boolean)?"Saved and synced":""; }
+function openMedia(id,title){
+  open_=id; $("#mtitle").textContent=title; $("#media").hidden=false; drawMedia(); history.pushState({v:1},"");
+}
+function drawMedia(){
+  const m=media[open_]||{};
+  if(document.activeElement!==$("#mnote")) $("#mnote").value=m.note||"";
+  const old=[...new Set(Object.values(media).map(x=>x.note).filter(n=>n&&n!==m.note))].slice(-5);
+  $("#mold").hidden=!old.length; $("#mold").replaceChildren(new Option("Reuse an earlier note…",""),...old.map(n=>new Option(n.slice(0,60),n)));
+  $("#mphotos").replaceChildren(...Object.entries(m.photos||{}).filter(([,u])=>u.startsWith("data:image/")).map(([key,url])=>{
+    const f=el("figure"), img=el("img"), x=el("button","Remove"); img.src=url; img.alt="Step photo (tap to enlarge)"; img.onclick=()=>f.classList.toggle("big");
+    x.type="button"; x.onclick=()=>{ if(confirm("Remove this photo?")){ write(`${open_}/photos/${key}`,null); drawMedia(); } };
+    f.append(img,x); return f;
+  }));
+  saved();
+}
+async function shrink(file){
+  const bmp=await createImageBitmap(file), k=Math.min(1,1000/Math.max(bmp.width,bmp.height)), c=document.createElement("canvas");
+  c.width=Math.round(bmp.width*k); c.height=Math.round(bmp.height*k); c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+  return c.toDataURL("image/jpeg",0.65);
+}
+for(const inp of [$("#mcam"),$("#mpick")]) inp.onchange=async()=>{
+  const id=open_, files=[...inp.files]; inp.value="";
+  for(const file of files){ try{ const url=await shrink(file); write(`${id}/photos/p${Date.now().toString(36)}${Math.floor(Math.random()*1e4)}`,url); }catch{ alert("Could not read that picture."); } }
+  if(open_) drawMedia();
+};
+const saveNote=()=>{ clearTimeout(noteTimer); if(!open_) return; const v=$("#mnote").value.trim(); if(v!==(media[open_]?.note||"")) write(open_+"/note",v||null); };
+$("#mnote").oninput=()=>{ clearTimeout(noteTimer); noteTimer=setTimeout(saveNote,800); };
+$("#mnote").onblur=saveNote;
+$("#mold").onchange=()=>{ const v=$("#mold").value; if(!v) return; const cur=$("#mnote").value.trim(); $("#mnote").value=cur?cur+"\n"+v:v; saveNote(); drawMedia(); };
+function closeMedia(){ saveNote(); $("#media").hidden=true; open_=null; }
+$("#mclose").onclick=()=>{ closeMedia(); if(history.state?.v) history.back(); };
+
 function openVideo(t,sec){
   const v=VIDEO[t], f=document.createElement("iframe");
   f.id="vframe"; f.title="Brake job video (FCP Euro)"; f.allow="autoplay; encrypted-media; picture-in-picture; fullscreen"; f.allowFullscreen=true; f.referrerPolicy="strict-origin-when-cross-origin";
@@ -257,6 +333,7 @@ const sure=()=>confirm("Leave this checklist? Your checkmarks are saved.");
 function leaveTo(hash){ leaving=true; if(hash) location.hash=hash; else location.replace(location.pathname+location.search); }
 addEventListener("popstate",e=>{
   if(!$("#vid").hidden){ closeVideo(); return; }
+  if(!$("#media").hidden){ closeMedia(); return; }
   if(home){ if(valid(idFromHash())) location.reload(); return; }
   if(e.state || idFromHash()!==room || leaving) return;   // other hash changes reload via "hashchange"
   if(sure()) leaveTo(); else history.forward();
@@ -272,6 +349,7 @@ function render(){
     label.querySelector(".who").textContent=c?`✓ ${new Date(c.at).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}`:"";
     if(g){ total++; if(c) done++; }
   }));
+  marks();
   $("#count").textContent=`${done}/${total}`;
   $("#tabbar").max=total; $("#tabbar").value=done;
   progress();
@@ -409,6 +487,8 @@ if(firebaseConfig && !home){
     save=(id,val)=>{ set(ref(db,`${path}/${id}`),val).catch(fail); };
     onValue(ref(db,path),s=>{checks=s.val()||{};store.set("checks:"+room,checks);render();ensureMeta();if(checks._meta) publish(room,checks._meta)},fail);
     shareList({db,ref,onValue,set},()=>{ if(gone(room)) return leaveTo(); jobs(); if(checks._meta) publish(room,checks._meta); });
+    const mpath=`media/${room}`;
+    onValue(ref(db,mpath),s=>{ send=(k,v)=>set(ref(db,`${mpath}/${k}`),v); remoteMedia(s.val()); },()=>{});
     onValue(ref(db,".info/connected"),s=>{status.textContent=s.val()?"● Live":"Offline";status.className=s.val()?"live":""});
   }catch{ status.textContent="Sync unavailable"; ensureMeta(); }
 }
